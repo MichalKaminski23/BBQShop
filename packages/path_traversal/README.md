@@ -1,7 +1,7 @@
 # bbq-path-traversal: Path Traversal
 
-Endpoint demonstracyjny: `GET /api/files/{ścieżka}`. Pliki graficzne (`jpg`,
-`png`, `gif`, `webp` i `svg`) są zwracane bezpośrednio jako obrazy, więc
+Endpoint demonstracyjny: `GET /api/files?path=<ścieżka>`. Pliki graficzne
+(`jpg`, `png`, `gif`, `webp` i `svg`) są zwracane bezpośrednio jako obrazy, więc
 przeglądarka może je wyświetlić.
 
 Wariant ustawiasz w `.env`:

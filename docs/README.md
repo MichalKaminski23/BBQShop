@@ -7,6 +7,7 @@ uruchomienia, a następnie przejdź do opisu konkretnej podatności.
 
 - [Uruchomienie i codzienna praca](URUCHOMIENIE.md)
 - [Plan i status modułów](PLAN.md)
+- [Skrypty i dema](../scripts/README.md)
 - [Diagram architektury](architecture.svg)
 
 ## Demonstracje podatności
@@ -15,11 +16,13 @@ uruchomienia, a następnie przejdź do opisu konkretnej podatności.
 |---|---|---|---|
 | SQL Injection | `bbq_sqli` | `GET /api/products/search` | [SQLi.md](podatnosci/SQLi.md) |
 | NoSQL Injection | `bbq_nosqli` | `POST /api/login` | [NoSQLi.md](podatnosci/NoSQLi.md) |
+| Command Injection | `bbq_cmdi` | `GET /api/cmdi/ping` | [CommandInjection.md](podatnosci/CommandInjection.md) |
+| Path Traversal | `bbq_path_traversal` | `GET /api/files?path=...` | [PathTraversal.md](podatnosci/PathTraversal.md) |
+| Arbitrary File Read / Write | `bbq_fileio` | `GET/POST /api/storage` | [FileIO.md](podatnosci/FileIO.md) |
+| Race Condition | `bbq_race` | `POST /api/race/coupons/redeem` | [RaceConditions.md](podatnosci/RaceConditions.md) |
 | Problem N+1 | `bbq_nplusone` | `GET /api/orders` | [Nplusone.md](podatnosci/Nplusone.md) |
 | Wielokrotne wykonanie i współbieżność | `bbq_concurrency` | `POST /api/orders` | [Concurrency.md](podatnosci/Concurrency.md) |
 | Deskryptory plików i gniazd | `bbq_fdleak` | `GET /api/fdleak/{file,socket}` | [FdLeak.md](podatnosci/FdLeak.md) |
-
-Pozostałe moduły są jeszcze w planie i pojawią się tutaj po implementacji.
 
 ## Zasada organizacji dokumentacji
 

@@ -49,7 +49,14 @@ packages/
 ├─ db/     bbq_db     # wspólna baza: modele, kolekcje Mongo, migracje, dane przykładowe
 ├─ api/    bbq_api    # aplikacja FastAPI, rejestr modułów, endpointy systemowe
 ├─ sqli/   bbq_sqli   # moduł SQL Injection (wzór dla kolejnych)
-└─ nosqli/ bbq_nosqli # moduł NoSQL Injection (logowanie)
+├─ nosqli/ bbq_nosqli # moduł NoSQL Injection (logowanie)
+├─ cmdi/   bbq_cmdi
+├─ path_traversal/ bbq_path_traversal
+├─ fileio/ bbq_fileio
+├─ race/   bbq_race
+├─ nplusone/ bbq_nplusone
+├─ concurrency/ bbq_concurrency
+└─ fdleak/ bbq_fdleak
 frontend/             # React + Vite + TypeScript
 ```
 
@@ -59,7 +66,7 @@ Schemat jest wspólny i minimalny: zawiera tylko to, czego potrzebują demonstra
 
 | Gdzie      | Tabela / kolekcja | Do czego                                                 |
 |------------|-------------------|----------------------------------------------------------|
-| PostgreSQL | `products`        | wyszukiwarka (SQLi), stan magazynu (race condition)      |
+| PostgreSQL | `products`        | wyszukiwarka (SQLi)                                      |
 | PostgreSQL | `admin_secrets`   | fikcyjne sekrety, cel ataku SQLi                         |
 | PostgreSQL | `orders`          | lista zamówień (N+1), wielokrotne złożenie zamówienia    |
 | PostgreSQL | `order_items`     | pozycje zamówień (N+1)                                   |

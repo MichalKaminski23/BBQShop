@@ -22,7 +22,7 @@ Liczba zasobów na żądanie jest ograniczona do 1–100.
 
 - `vulnerable` – zapisuje otwarte uchwyty w repozytorium i pozostawia je
   otwarte po odpowiedzi.
-- `secure` – zamyka pliki i gniazda przez context managery.
+- `secure` – zamyka pliki przez context manager, a gniazda jawnie po użyciu.
 
 Wynik pokazuje również `outstanding_count` — narastającą liczbę pozostawionych
 otwartych zasobów danego typu w procesie API. W wariancie podatnym licznik

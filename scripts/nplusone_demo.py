@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import argparse
-import http.client
 import json
 import shutil
 import subprocess
-import time
-import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
+API_URL = "http://localhost:8000"
+ORDER_LIMIT = 10
 REPORTS_DIR = ROOT / "scripts" / "reports"
 SQL_MARKERS = ("SELECT", "INSERT", "UPDATE", "DELETE", "BEGIN", "COMMIT", "ROLLBACK")
 
@@ -43,62 +40,38 @@ def find_new_sql_lines(before: str, after: str) -> list[str]:
     ]
 
 
-def get_json(base_url: str, path: str) -> tuple[object, object]:
-    url = f"{base_url}{path}"
-    if urlparse(url).scheme not in {"http", "https"}:
-        raise RuntimeError("Dozwolony jest tylko HTTP lub HTTPS")
-
-    request = urllib.request.Request(url, method="GET")  # noqa: S310
+def get_json(path: str) -> tuple[object, object]:
+    request = urllib.request.Request(f"{API_URL}{path}", method="GET")  # noqa: S310
     with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
         body = json.loads(response.read().decode("utf-8"))
         return body, response.headers
 
 
-def wait_for_api(base_url: str) -> None:
-    for _ in range(30):
-        try:
-            get_json(base_url, "/api/health")
-            return
-        except (
-            urllib.error.URLError,
-            urllib.error.HTTPError,
-            TimeoutError,
-            http.client.RemoteDisconnected,
-            ConnectionResetError,
-            ConnectionAbortedError,
-        ):
-            time.sleep(0.5)
-    raise RuntimeError(f"API nie odpowiada pod {base_url}")
+def format_orders(orders: list[object], limit: int) -> list[str]:
+    lines: list[str] = []
+    for order in orders[:limit]:
+        if not isinstance(order, dict):
+            continue
 
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Pokazuje liczbę zapytań SQL dla aktualnego wariantu N+1."
-    )
-    parser.add_argument(
-        "--base-url",
-        default="http://localhost:8000",
-        help="Bazowy adres API.",
-    )
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=5,
-        choices=range(1, 21),
-        help="Liczba zamówień pokazanych na ekranie (1-20).",
-    )
-    parser.add_argument(
-        "--customer-name",
-        help="Filtruje zamówienia po nazwie klienta, np. 'Jan Kowalski'.",
-    )
-    return parser.parse_args()
+        lines.append(
+            f"- #{order.get('id')} | {order.get('customer_name')} "
+            f"| utworzono: {order.get('created_at')}"
+        )
+        items = order.get("items")
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if isinstance(item, dict):
+                lines.append(
+                    f"  - produkt #{item.get('product_id')}, "
+                    f"ilość: {item.get('quantity')}, "
+                    f"cena: {item.get('unit_price')}"
+                )
+    return lines
 
 
 def main() -> None:
-    args = parse_args()
-    wait_for_api(args.base_url)
-
-    modules, _ = get_json(args.base_url, "/api/modules")
+    modules, _ = get_json("/api/modules")
     if not isinstance(modules, list):
         raise RuntimeError("Niepoprawna odpowiedź /api/modules")
 
@@ -116,11 +89,7 @@ def main() -> None:
     variant = str(actual_variant)
 
     logs_before = capture_api_logs()
-    orders_path = "/api/orders"
-    if args.customer_name:
-        orders_path = f"{orders_path}?{urlencode({'customer_name': args.customer_name})}"
-
-    body, headers = get_json(args.base_url, orders_path)
+    body, headers = get_json("/api/orders")
     logs_after = capture_api_logs()
     sql_lines = find_new_sql_lines(logs_before, logs_after)
     if not isinstance(body, list):
@@ -134,11 +103,9 @@ def main() -> None:
     query_count = int(query_count_header)
     query_time = float(query_time_header)
     order_count = len(body)
-    expected = order_count + 1 if variant == "vulnerable" else 2
+    expected = order_count + 1 if variant == "vulnerable" else (2 if order_count else 1)
 
     print(f"\nDemonstracja N+1 - wariant {variant}")
-    if args.customer_name:
-        print(f"Klient: {args.customer_name}")
     print(f"Liczba zamówień: {order_count}")
     print(f"Liczba zapytań SQL: {query_count}")
     print(f"Oczekiwana liczba: {expected}")
@@ -147,27 +114,10 @@ def main() -> None:
     if query_count != expected:
         raise RuntimeError(f"Otrzymano {query_count} zapytań, oczekiwano {expected}")
 
-    print(f"\nPierwsze zamówienia (limit: {args.limit}):")
-    for order in body[: args.limit]:
-        if not isinstance(order, dict):
-            continue
-
-        print(
-            f"- #{order.get('id')} | "
-            f"{order.get('customer_name')} | "
-            f"utworzono: {order.get('created_at')}"
-        )
-        items = order.get("items")
-        if not isinstance(items, list):
-            continue
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            print(
-                f"  - produkt #{item.get('product_id')}, "
-                f"ilość: {item.get('quantity')}, "
-                f"cena: {item.get('unit_price')}"
-            )
+    order_lines = format_orders(body, ORDER_LIMIT)
+    print(f"\nPierwsze zamówienia (limit: {ORDER_LIMIT}):")
+    for line in order_lines:
+        print(line)
 
     if variant == "vulnerable":
         print("Wynik: PODATNOŚĆ WYKRYTA")
@@ -179,13 +129,11 @@ def main() -> None:
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     report_path = REPORTS_DIR / f"nplusone-{variant}-{timestamp}.txt"
-    report_path.parent.mkdir(parents=True, exist_ok=True)
 
     report_lines = [
         "Demonstracja problemu N+1",
         f"Czas: {datetime.now().isoformat(timespec='seconds')}",
         f"Wariant: {variant}",
-        f"Klient: {args.customer_name or 'wszyscy'}",
         f"Liczba zamówień: {order_count}",
         f"Liczba zapytań SQL: {query_count}",
         f"Oczekiwana liczba: {expected}",
@@ -201,24 +149,7 @@ def main() -> None:
             "i czy echo SQL jest włączone w konfiguracji Docker)"
         )
 
-    report_lines.extend(["", "Zamówienia i pozycje:"])
-    for order in body[: args.limit]:
-        if not isinstance(order, dict):
-            continue
-        report_lines.append(
-            f"- #{order.get('id')} | {order.get('customer_name')} "
-            f"| utworzono: {order.get('created_at')}"
-        )
-        items = order.get("items")
-        if not isinstance(items, list):
-            continue
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            report_lines.append(
-                f"  - produkt #{item.get('product_id')}, "
-                f"ilość: {item.get('quantity')}, cena: {item.get('unit_price')}"
-            )
+    report_lines.extend(["", "Zamówienia i pozycje:", *order_lines])
 
     report_path.write_text("\n".join(report_lines).rstrip() + "\n", encoding="utf-8")
     print(f"\nRaport zapisano: {report_path}")

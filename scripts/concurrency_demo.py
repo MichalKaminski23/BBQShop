@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
 import http.client
 import json
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -14,25 +14,63 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
+COMPOSE_FILE = ROOT / "scripts" / "concurrency-demo.compose.yml"
 REPORTS_DIR = ROOT / "scripts" / "reports"
 SQL_MARKERS = ("SELECT", "INSERT", "UPDATE", "DELETE", "BEGIN", "COMMIT", "ROLLBACK")
+REQUEST_COUNT = 10
+ORDER = {
+    "customer_name": "Concurrency demo",
+    "items": [{"product_id": 1, "quantity": 1}],
+}
 
 
-def capture_api_logs() -> str:
-    docker = shutil.which("docker")
-    if docker is None:
-        return ""
+def compose_command(docker: str, project_name: str, *args: str) -> list[str]:
+    return [
+        docker,
+        "compose",
+        "--project-name",
+        project_name,
+        "--project-directory",
+        str(ROOT),
+        "--file",
+        str(COMPOSE_FILE),
+        *args,
+    ]
 
+
+def run_compose(docker: str, project_name: str, *args: str) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(  # noqa: S603
-        [docker, "compose", "logs", "--tail=500", "api"],
+        compose_command(docker, project_name, *args),
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
+    if completed.returncode != 0:
+        details = (completed.stderr or completed.stdout).strip()
+        raise RuntimeError(f"docker compose {' '.join(args)} failed: {details}")
+    return completed
+
+
+def get_demo_base_url(docker: str, project_name: str) -> str:
+    completed = run_compose(docker, project_name, "port", "api", "8000")
+    address = completed.stdout.strip().splitlines()[-1]
+    host, separator, port = address.rpartition(":")
+    if not separator or host.strip("[]") not in {"127.0.0.1", "localhost"}:
+        raise RuntimeError(f"Nieoczekiwany adres izolowanego API: {address!r}")
+    try:
+        port_number = int(port)
+    except ValueError as error:
+        raise RuntimeError(f"Niepoprawny port izolowanego API: {address!r}") from error
+    if not 1 <= port_number <= 65535:
+        raise RuntimeError(f"Niepoprawny port izolowanego API: {address!r}")
+    return f"http://127.0.0.1:{port_number}"
+
+
+def capture_api_logs(docker: str, project_name: str) -> str:
+    completed = run_compose(docker, project_name, "logs", "--tail=500", "api")
     return completed.stdout + completed.stderr
 
 
@@ -47,9 +85,6 @@ def find_new_sql_lines(before: str, after: str) -> list[str]:
 
 def get_json(base_url: str, path: str) -> tuple[object, object]:
     url = f"{base_url}{path}"
-    if urlparse(url).scheme not in {"http", "https"}:
-        raise RuntimeError("Dozwolony jest tylko HTTP lub HTTPS")
-
     request = urllib.request.Request(url, method="GET")  # noqa: S310
     with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
         body = json.loads(response.read().decode("utf-8"))
@@ -75,14 +110,10 @@ def wait_for_api(base_url: str) -> None:
 
 def post_order(
     base_url: str,
-    payload: dict[str, object],
     idempotency_key: str,
 ) -> dict[str, object]:
     url = f"{base_url}/api/orders"
-    if urlparse(url).scheme not in {"http", "https"}:
-        raise RuntimeError("Dozwolony jest tylko HTTP lub HTTPS")
-
-    data = json.dumps(payload).encode("utf-8")
+    data = json.dumps(ORDER).encode("utf-8")
     request = urllib.request.Request(  # noqa: S310
         url,
         data=data,
@@ -93,13 +124,9 @@ def post_order(
         },
     )
 
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
-            status = response.status
-            body = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        status = error.code
-        body = json.loads(error.read().decode("utf-8"))
+    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+        status = response.status
+        body = json.loads(response.read().decode("utf-8"))
 
     if not isinstance(body, dict):
         raise RuntimeError(f"Niepoprawna odpowiedź POST /api/orders: {body!r}")
@@ -107,47 +134,40 @@ def post_order(
     return body
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Wysyla 8 równoległych żądań do wariantu concurrency."
-    )
-    parser.add_argument(
-        "--base-url",
-        default="http://localhost:8000",
-        help="Bazowy adres API.",
-    )
-    parser.add_argument(
-        "--customer-name",
-        default="Concurrency demo",
-        help="Nazwa klienta w tworzonych zamówieniach.",
-    )
-    parser.add_argument(
-        "--product-id",
-        type=int,
-        default=1,
-        help="ID produktu zamówienia.",
-    )
-    parser.add_argument(
-        "--quantity",
-        type=int,
-        default=1,
-        help="Ilość produktu.",
-    )
-    parser.add_argument(
-        "--count",
-        type=int,
-        default=8,
-        choices=range(2, 21),
-        help="Liczba równoległych żądań (2-20).",
-    )
-    return parser.parse_args()
-
-
 def main() -> None:
-    args = parse_args()
-    wait_for_api(args.base_url)
+    docker = shutil.which("docker")
+    if docker is None:
+        raise SystemExit("Nie znaleziono Docker CLI; wymagany jest Docker z Compose.")
 
-    modules, _ = get_json(args.base_url, "/api/modules")
+    project_name = f"bbqshop-concurrency-demo-{uuid.uuid4().hex[:8]}"
+    print("Uruchamiam izolowaną bazę demonstracyjną (tmpfs)...")
+    try:
+        run_compose(docker, project_name, "up", "--build", "--detach", "api")
+        run_demo(docker, project_name)
+    except BaseException:
+        cleanup = subprocess.run(  # noqa: S603
+            compose_command(docker, project_name, "down", "--volumes", "--remove-orphans"),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if cleanup.returncode != 0:
+            print(
+                f"Nie udało się posprzątać stacka demo: {cleanup.stderr or cleanup.stdout}",
+                file=sys.stderr,
+            )
+        raise
+    else:
+        run_compose(docker, project_name, "down", "--volumes", "--remove-orphans")
+        print("Tymczasowy stack i baza demonstracyjna zostały usunięte.")
+
+
+def run_demo(docker: str, project_name: str) -> None:
+    base_url = get_demo_base_url(docker, project_name)
+    wait_for_api(base_url)
+
+    modules, _ = get_json(base_url, "/api/modules")
     if not isinstance(modules, list):
         raise RuntimeError("Niepoprawna odpowiedź /api/modules")
 
@@ -164,59 +184,53 @@ def main() -> None:
         raise RuntimeError(f"Nie można odczytać aktywnego wariantu concurrency: {actual_variant!r}")
     variant = str(actual_variant)
 
-    payload: dict[str, object] = {
-        "customer_name": args.customer_name,
-        "items": [{"product_id": args.product_id, "quantity": args.quantity}],
-    }
     idempotency_key = str(uuid.uuid4())
 
-    logs_before = capture_api_logs()
+    logs_before = capture_api_logs(docker, project_name)
     responses: list[dict[str, object]] = []
     started = time.monotonic()
 
-    with ThreadPoolExecutor(max_workers=args.count) as executor:
+    with ThreadPoolExecutor(max_workers=REQUEST_COUNT) as executor:
         futures = [
-            executor.submit(post_order, args.base_url, payload, idempotency_key)
-            for _ in range(args.count)
+            executor.submit(post_order, base_url, idempotency_key) for _ in range(REQUEST_COUNT)
         ]
         for future in as_completed(futures):
             responses.append(future.result())
 
     elapsed_ms = (time.monotonic() - started) * 1000
-    logs_after = capture_api_logs()
+    logs_after = capture_api_logs(docker, project_name)
     sql_lines = find_new_sql_lines(logs_before, logs_after)
 
-    order_ids: set[int] = set()
-    created_flags: list[bool] = []
-    statuses: list[int] = []
-    for response in responses:
-        statuses.append(int(response["http_status"]))
-        created = response.get("created")
-        if isinstance(created, bool):
-            created_flags.append(created)
-        order = response.get("order")
-        if isinstance(order, dict) and isinstance(order.get("id"), int):
-            order_ids.add(order["id"])
+    order_ids = {response["order"]["id"] for response in responses}
+    statuses = [response["http_status"] for response in responses]
+    created_count = sum(response["created"] is True for response in responses)
 
-    expected_unique = args.count if variant == "vulnerable" else 1
+    expected_unique = REQUEST_COUNT if variant == "vulnerable" else 1
+    expected_statuses = (
+        [201] * REQUEST_COUNT if variant == "vulnerable" else [201] + [200] * (REQUEST_COUNT - 1)
+    )
     unique_count = len(order_ids)
-    if unique_count != expected_unique:
+    if (
+        len(responses) != REQUEST_COUNT
+        or unique_count != expected_unique
+        or sorted(statuses) != sorted(expected_statuses)
+        or created_count != expected_unique
+    ):
         raise RuntimeError(
-            f"Wariant {variant}: otrzymano {unique_count} unikalnych zamówień, "
-            f"oczekiwano {expected_unique}"
+            f"Niespodziewany wynik wariantu {variant}: "
+            f"odpowiedzi={len(responses)}/{REQUEST_COUNT}, "
+            f"unikalne zamówienia={unique_count}/{expected_unique}, "
+            f"nowe zamówienia={created_count}/{expected_unique}"
         )
 
     print(f"\nDemonstracja współbieżności - wariant {variant}")
-    print(f"Liczba równoległych żądań: {args.count}")
+    print(f"Liczba równoległych żądań: {REQUEST_COUNT}")
     print(f"Idempotency-Key: {idempotency_key}")
-    print(f"Klient: {args.customer_name}")
-    print(f"Produkt #{args.product_id}, ilość: {args.quantity}")
     print(f"Unikalne zamówienia: {unique_count}")
     print(f"Czas całej demonstracji: {elapsed_ms:.2f} ms")
-    print(
-        f"Kody HTTP: {dict(sorted((status, statuses.count(status)) for status in set(statuses)))}"
-    )
-    print(f"Wartości created: {created_flags.count(True)} true, {created_flags.count(False)} false")
+    status_counts = {status: statuses.count(status) for status in sorted(set(statuses))}
+    print(f"Kody HTTP: {status_counts}")
+    print(f"Nowe zamówienia: {created_count}")
     print(f"ID zamówień: {', '.join(str(order_id) for order_id in sorted(order_ids))}")
 
     if variant == "vulnerable":
@@ -234,15 +248,13 @@ def main() -> None:
         "Demonstracja wielokrotnego wykonania operacji",
         f"Czas: {datetime.now().isoformat(timespec='seconds')}",
         f"Wariant: {variant}",
-        f"Liczba równoległych żądań: {args.count}",
+        f"Liczba równoległych żądań: {REQUEST_COUNT}",
         f"Idempotency-Key: {idempotency_key}",
-        f"Klient: {args.customer_name}",
-        f"Produkt #{args.product_id}, ilość: {args.quantity}",
         f"Unikalne zamówienia: {unique_count}",
         f"Oczekiwana liczba unikalnych zamówień: {expected_unique}",
         f"Czas całej demonstracji: {elapsed_ms:.2f} ms",
         f"Kody HTTP: {dict(sorted((status, statuses.count(status)) for status in set(statuses)))}",
-        f"Wartości created: {created_flags.count(True)} true, {created_flags.count(False)} false",
+        f"Nowe zamówienia: {created_count}",
         f"ID zamówień: {', '.join(str(order_id) for order_id in sorted(order_ids))}",
         "",
         "Logi SQL z wykonania:",
@@ -251,8 +263,8 @@ def main() -> None:
         report_lines.extend(sql_lines)
     else:
         report_lines.append(
-            "(Nie znaleziono nowych linii SQL. Sprawdź BBQ_DB_METRICS=true "
-            "i konfigurację logowania SQL)"
+            "(Nie znaleziono nowych linii SQL. "
+            "Sprawdź BBQ_DB_METRICS=true i konfigurację logowania SQL)"
         )
 
     report_path.write_text("\n".join(report_lines).rstrip() + "\n", encoding="utf-8")

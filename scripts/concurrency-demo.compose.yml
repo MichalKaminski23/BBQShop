@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bbq
+      POSTGRES_PASSWORD: bbq
+      POSTGRES_DB: bbqshop
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bbq -d bbqshop"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mongo:
+    image: mongo:8
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test:
+        ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: packages/api/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      BBQ_POSTGRES_DSN: postgresql+asyncpg://bbq:bbq@postgres:5432/bbqshop
+      BBQ_MONGO_URI: mongodb://mongo:27017
+      BBQ_MODULE_CONCURRENCY: ${BBQ_MODULE_CONCURRENCY:-secure}
+    ports:
+      - "127.0.0.1::8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy

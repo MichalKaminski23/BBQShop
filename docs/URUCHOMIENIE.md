@@ -55,15 +55,15 @@ docker compose up --build -d
 
 Adresy:
 
-| Usługa | Adres |
-|---|---|
-| Frontend | http://localhost:5173 |
-| Sklep | http://localhost:5173/shop |
-| Zamówienia | http://localhost:5173/orders |
-| Współbieżność | http://localhost:5173/concurrency |
-| Logowanie | http://localhost:5173/login |
-| Swagger | http://localhost:8000/docs |
-| Stan usług | http://localhost:8000/api/health |
+| Usługa         | Adres                             |
+| -------------- | --------------------------------- |
+| Frontend       | http://localhost:5173             |
+| Sklep          | http://localhost:5173/shop        |
+| Zamówienia     | http://localhost:5173/orders      |
+| Współbieżność  | http://localhost:5173/concurrency |
+| Logowanie      | http://localhost:5173/login       |
+| Swagger        | http://localhost:8000/docs        |
+| Stan usług     | http://localhost:8000/api/health  |
 | Aktywne moduły | http://localhost:8000/api/modules |
 
 Przebuduj tylko API po zmianie backendu:
@@ -219,12 +219,17 @@ uv run pre-commit run --all-files
 
 ## Demonstracje
 
-Szczegółowe scenariusze są utrzymywane osobno:
+Szczegółowe scenariusze są utrzymywane osobno w katalogu `docs/podatnosci`. Każdy moduł ma własną instrukcję demonstracji:
 
 - [SQL Injection](podatnosci/SQLi.md)
 - [NoSQL Injection](podatnosci/NoSQLi.md)
+- [Command Injection](podatnosci/CommandInjection.md)
+- [Path Traversal](podatnosci/PathTraversal.md)
+- [Arbitrary File Read / Write](podatnosci/FileIO.md)
+- [Race Conditions](podatnosci/RaceConditions.md)
 - [Problem N+1](podatnosci/Nplusone.md)
 - [Współbieżność i idempotencja](podatnosci/Concurrency.md)
+- [Deskryptory plików i gniazd](podatnosci/FdLeak.md)
 
 ## Najczęstsze problemy
 

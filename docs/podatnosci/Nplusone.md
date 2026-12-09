@@ -168,34 +168,8 @@ docker compose up -d --force-recreate api
 uv run python scripts/nplusone_demo.py
 ```
 
-Skrypt nie zmienia `.env` ani nie restartuje innych usług. Sprawdza aktywny
-wariant `/api/modules`, a wynik czyta z `/api/orders` i nagłówków SQL.
-Domyślnie pokazuje pięć pierwszych zamówień z pozycjami; liczbę można zmienić
-argumentem `--limit`:
-
-```powershell
-uv run python scripts/nplusone_demo.py --limit 10
-```
-
-Do demonstracji zamówień konkretnego klienta:
-
-```powershell
-uv run python scripts/nplusone_demo.py --customer-name "Jan Kowalski"
-```
-
-Skrypt wysyła żądanie:
-
-```text
-GET /api/orders?customer_name=Jan%20Kowalski
-```
-
-Po wykonaniu skrypt zapisuje raport z metrykami, zamówieniami i nowymi liniami
-logów SQL. Domyślnie trafia do:
-
-```text
-scripts/reports/nplusone-<wariant>-<czas>.txt
-```
-
+Skrypt sam odczytuje aktywny wariant i wykonuje tylko żądanie GET. Raport
+zapisuje do `scripts/reports/`.
 
 ## Automatyczna weryfikacja
 

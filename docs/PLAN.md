@@ -7,9 +7,9 @@
 | 1 | SQL Injection | `bbq_sqli` | `GET /api/products/search` | ✅ gotowe | Błażej |
 | 2 | NoSQL Injection | `bbq_nosqli` | `POST /api/login` | ✅ gotowe | Błażej |
 | 3 | Command Injection | `bbq_cmdi` | `GET /api/cmdi/ping` | ✅ gotowe | Kuba |
-| 4 | Path Traversal | `bbq_path_traversal` | `GET /api/files` | ✅ gotowe | Kuba |
+| 4 | Path Traversal | `bbq_path_traversal` | `GET /api/files?path=...` | ✅ gotowe | Kuba |
 | 5 | Arbitrary File Read / Write | `bbq_fileio` | `GET/POST /api/storage` | ✅ gotowe | Wojtek |
-| 6 | Race Conditions | `bbq_race` | `GET/POST /api/race/coupons` | ✅ gotowe | Radek |
+| 6 | Race Conditions | `bbq_race` | `GET /api/race/coupons/{code}`; `POST /api/race/coupons/redeem` | ✅ gotowe | Radek |
 | 7 | Problem N+1 | `bbq_nplusone` | `GET /api/orders` | ✅ gotowe | Michał |
 | 8 | Wielokrotne wykonanie / współbieżność | `bbq_concurrency` | `POST /api/orders` | ✅ gotowe | Michał |
 | 9 | Deskryptory plików i gniazd | `bbq_fdleak` | `GET /api/fdleak/{file,socket}` | ✅ gotowe | Patryk |
@@ -20,8 +20,8 @@ Dokumentacja demonstracji modułów:
 
 - [SQL Injection](podatnosci/SQLi.md)
 - [NoSQL Injection](podatnosci/NoSQLi.md)
-- Command Injection — *dokument do uzupełnienia*
-- Path Traversal — *dokument do uzupełnienia*
+- [Command Injection](podatnosci/CommandInjection.md)
+- [Path Traversal](podatnosci/PathTraversal.md)
 - [Arbitrary File Read / Write](podatnosci/FileIO.md)
 - [Race Conditions](podatnosci/RaceConditions.md)
 - [Problem N+1](podatnosci/Nplusone.md)

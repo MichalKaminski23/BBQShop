@@ -59,8 +59,8 @@ lokalne API:
 docker compose restart api
 ```
 
-Szczegółowy opis walidacji, liczników, kodów wyjścia i limitów znajduje się
-w [omówieniu skanera](./FdLeak-skaner.md).
+Polecenie uruchomienia skanera znajduje się w
+[scripts/README.md](../../scripts/README.md).
 
 ## Sprawdzanie deskryptorów w kontenerze
 
