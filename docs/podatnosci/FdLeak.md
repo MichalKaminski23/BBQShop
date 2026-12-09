@@ -32,6 +32,36 @@ Przy gniazdach każde żądanie tworzy lokalne połączenia TCP. W `vulnerable`
 połączenia pozostają w stanie `ESTABLISHED`; w `secure` są zamykane po
 przesłaniu znacznika.
 
+## Skaner FDLEAK
+
+Z katalogu głównego repozytorium możesz uruchomić skrypt porównujący
+`outstanding_count` po dwóch żądaniach:
+
+```powershell
+pwsh ./scripts/scan-fdleak.ps1
+```
+
+Domyślnie sprawdza pliki i gniazda, otwierając po 2 zasoby na żądanie.
+Możesz ograniczyć sprawdzenie do jednego typu, a `-Count` przyjmuje wartości
+od 1 do 3:
+
+```powershell
+pwsh ./scripts/scan-fdleak.ps1 -ResourceType file -Count 1
+```
+
+Kod wyjścia `1` oznacza wykryty wzrost pozostawionych zasobów, `0` — wariant
+poprawiony, a `2` — niedostępne API lub niejednoznaczny wynik. Skrypt odmawia
+działania na adresach innych niż loopback. Wariant podatny pozostawia
+deskryptory (maksymalnie 18 przy `-Count 3`); po teście zwolnij je, restartując
+lokalne API:
+
+```powershell
+docker compose restart api
+```
+
+Szczegółowy opis walidacji, liczników, kodów wyjścia i limitów znajduje się
+w [omówieniu skanera](./FdLeak-skaner.md).
+
 ## Sprawdzanie deskryptorów w kontenerze
 
 Poniższe polecenia uruchamiaj z katalogu głównego repozytorium.
