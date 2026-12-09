@@ -102,6 +102,7 @@ export interface Coupon {
   code: string
   discount_percent: number
   uses_left: number
+  accepted_uses: number
 }
 
 export interface Redemption extends Coupon {

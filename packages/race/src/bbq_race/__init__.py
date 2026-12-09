@@ -1,4 +1,4 @@
-"""Race condition przy wykorzystaniu kuponu rabatowego."""
+"""Race condition demonstration for discount coupon redemption."""
 
 from bbq_core.module import BBQModule
 from bbq_race.router import build_router

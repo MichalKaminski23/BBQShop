@@ -1,4 +1,4 @@
-"""Endpointy modułu Race Conditions."""
+"""HTTP routes for the Race Conditions module."""
 
 from fastapi import APIRouter, HTTPException, status
 
@@ -40,7 +40,7 @@ def build_router(variant: Variant) -> APIRouter:
 
     @router.post("/reset", response_model=CouponOut)
     async def reset_coupon(session: SessionDep) -> CouponOut:
-        """Resetuj wyłącznie kupon demonstracyjny GRILL10."""
+        """Reset only the GRILL10 demonstration coupon."""
         coupon = await reset_demo_coupon(session)
         if coupon is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Kupon nie istnieje.")

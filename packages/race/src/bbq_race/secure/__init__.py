@@ -1,4 +1,4 @@
-"""Bezpieczna implementacja atomowego wykorzystania kuponu."""
+"""Secure atomic coupon redemption implementation."""
 
 from bbq_race.secure.repository import SecureCouponRepository
 
