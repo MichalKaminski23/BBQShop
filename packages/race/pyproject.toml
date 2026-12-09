@@ -1,7 +1,7 @@
 [project]
 name = "bbq-race"
 version = "0.1.0"
-description = "Moduł BBQShop: race condition przy wykorzystaniu kuponu."
+description = "BBQShop module demonstrating a race condition during coupon redemption."
 requires-python = ">=3.13"
 dependencies = ["bbq-core", "bbq-db", "sqlalchemy>=2.0"]
 

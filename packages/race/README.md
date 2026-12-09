@@ -1,158 +1,90 @@
 # Race Conditions
 
-Moduł pokazuje wyścig TOCTOU podczas wykorzystania jednorazowego kuponu
-`GRILL10`. Kupon ma 10% rabatu i jedno dostępne użycie. Strona demonstracyjna
-jest dostępna pod `/promocje`.
+This module demonstrates a TOCTOU race while redeeming the one-use `GRILL10`
+coupon. The coupon grants a 10% discount and starts with one available use. The
+demo page is available at `/promocje`.
 
-## Demonstracja na stronie
+## Promotion page
 
-Panel koszyka pokazuje przykładową cenę bazową 100 zł. Każde zaakceptowane
-wykorzystanie kuponu nalicza w tej demonstracji rabat 10 zł, a cena końcowa
-jest ograniczona do 0 zł. To wizualizacja skutku wyścigu, nie zapis zamówienia.
+The demo cart uses a base price of PLN 100. Every accepted redemption adds a
+demonstration discount of PLN 10, and the final price is capped at PLN 0. This
+visualizes the race condition; it does not create an order.
 
-Przycisk **Wykorzystaj kupon** wysyła pojedyncze żądanie. Przycisk
-**Symuluj 20 równoczesnych użyć** wysyła 20 żądań do API i wylicza cenę na
-podstawie odpowiedzi `200`. Odpowiedzi `409` są normalnym odrzuceniem żądania;
-błędy sieciowe i serwera są pokazywane jako niepełna symulacja. W `secure`
-powinno zostać zaakceptowane jedno żądanie, więc cena wyniesie 90 zł. W
-`vulnerable` zwykle zostanie zaakceptowanych kilka żądań, a przy co najmniej
-10 sukcesach cena spadnie do 0 zł. Wynik `vulnerable` zależy od współbieżności
-i obciążenia, dlatego użyj własnego detektora, by wykonać powtarzane serie.
+The **Wykorzystaj kupon** button sends one request. In `secure`, one request is
+accepted and the price becomes PLN 90. In `vulnerable`, concurrent redemptions
+can be accepted more than once, and ten or more accepted requests reduce the
+demo price to PLN 0. The number of vulnerable successes depends on concurrency
+and system load, so use the detector below to run repeatable batches.
 
-Przycisk **Resetuj kupon** przywraca kupon w bazie i czyści wynik wyświetlany
-przez bieżącą stronę. Reset nie zapisuje ani nie usuwa zamówień.
+The **Resetuj kupon** button restores the coupon in the database and clears the
+counter shown on the page. It does not create or delete orders. The page polls
+the API once per second, so it also reflects requests sent through Burp Repeater.
+The accepted-redemption counter lives in the API process memory and assumes a
+single API process.
 
-## Wybór wariantu
+## Select a variant
 
-W pliku `.env` ustaw jedną wartość:
+Set one value in `.env`:
 
 ```dotenv
 BBQ_MODULE_RACE=vulnerable
 ```
 
-Po zmianie wariantu uruchom ponownie API, aby wczytało nową konfigurację.
-Ustawienie `vulnerable` pokazuje błąd, a `secure` go naprawia:
+Restart the API after changing the variant so it loads the new configuration.
+Set the value to `secure` to enable the atomic implementation:
 
 ```dotenv
 BBQ_MODULE_RACE=secure
 ```
 
-Nie zmieniaj pozostałych flag modułów. Wariant możesz sprawdzić na stronie
-`/promocje` lub przez `GET /api/modules`.
+The active variant is shown on `/promocje` and by `GET /api/modules`.
 
-## Test własnym detektorem
+## Run the detector
 
-Uruchom z katalogu głównego projektu:
-
-```sh
-uv run python packages/race/tools/race_detector.py
-```
-
-Detektor sam przywraca `GRILL10` do jednego użycia przed każdą z pięciu serii.
-Każda seria wysyła 20 równoczesnych żądań do API i sprawdza, ile z nich zostało
-zaakceptowanych.
-
-Wariant `vulnerable` powinien zakończyć się wynikiem `VULNERABLE`, bo więcej niż
-jedno żądanie wykorzysta ten sam kupon. Wariant `secure` powinien dać
-`NO_RACE_OBSERVED`: jedno żądanie otrzyma `200`, a pozostałe `409`.
-`INCONCLUSIVE` oznacza problem z połączeniem, resetem danych lub odpowiedziami
-serwera — nie jest dowodem bezpieczeństwa.
-
-Przykładowe wyniki:
-
-```text
-Wynik: VULNERABLE
-Seria 1: accepted=15, HTTP={'200': 15, '409': 5}, valid=True
-```
-
-```text
-Wynik: NO_RACE_OBSERVED
-Seria 1: accepted=1, HTTP={'409': 19, '200': 1}, valid=True
-```
-
-Kolejność kodów w raporcie może być inna. Liczby `accepted` i kody odpowiedzi
-pokazują istotny wynik.
-
-## Race The Web
-
-Race The Web to osobne narzędzie CLI, nie jest instalowane razem z BBQShop.
-Pobierz wydanie pasujące do systemu z [oficjalnej strony wydań](https://github.com/TheHackerDev/race-the-web/releases/tag/2.0.1)
-i rozpakuj plik wykonywalny. Na macOS możesz pobrać wydanie x86_64 i zainstalować
-je tak:
+From the project root, run:
 
 ```sh
-mkdir -p ~/.local/bin
-curl -L -o /tmp/race-the-web.zip https://github.com/TheHackerDev/race-the-web/releases/download/2.0.1/race-the-web_2.0.1_osx64.app.zip
-unzip -o /tmp/race-the-web.zip -d ~/.local/bin
-mv ~/.local/bin/race-the-web_2.0.1_osx64.app ~/.local/bin/race-the-web
-chmod +x ~/.local/bin/race-the-web
+uv run python scripts/race_detector.py
 ```
 
-Na Apple Silicon to wydanie x86_64 wymaga Rosetty. Dla innego systemu pobierz
-odpowiedni plik z tej samej strony wydań, rozpakuj go i uruchom zgodnie z nazwą
-pliku.
+Before each of its five series, the detector resets `GRILL10` through the API.
+This restores one available use and clears the demo counter shown on the page.
+Each series sends 20 concurrent requests and checks how many were accepted.
+After the run, the page displays the result of the last series.
 
-Opcjonalna konfiguracja jest w [`tools/race-the-web.toml`](tools/race-the-web.toml).
-Uruchom narzędzie, gdy jest zainstalowane i API działa:
+Expected results:
 
-```sh
-~/.local/bin/race-the-web packages/race/tools/race-the-web.toml
-```
+- `vulnerable`: `VULNERABLE`, because more than one request can redeem the
+  single-use coupon.
+- `secure`: `NO_RACE_OBSERVED`, with one `200` and nineteen `409` responses per
+  series.
+- `INCONCLUSIVE`: the detector could not verify a series because of a reset,
+  connection, timeout, or server error. This is not evidence that the module is
+  secure.
 
-Race The Web wysyła równoczesne żądania i grupuje odpowiedzi. Nie sprawdza sam
-reguły biznesowej kuponu — robi to `packages/race/tools/race_detector.py`.
-Przed każdym uruchomieniem przywróć kupon przyciskiem **Resetuj kupon** na
-stronie `/promocje`.
-
-Poniżej są krótkie wycinki surowego outputu z Race The Web 2.0.1. Pominąłem
-powtarzające się linie `[DEBUG]`, nagłówki HTTP i drugie wydrukowanie `Unique
-Responses`, żeby łatwo było porównać odpowiedzi. Liczba `Similar` pochodzi
-bezpośrednio z outputu narzędzia.
-
-`vulnerable` — 15 odpowiedzi sukcesu i 5 konfliktów:
+Example output for the vulnerable variant:
 
 ```text
-[Status Code] 200
-[Body]
-{"code":"GRILL10","discount_percent":10,"uses_left":0,"message":"Kupon został wykorzystany."}
-Similar: 14
-
-[Status Code] 409
-[Body]
-{"detail":"Kupon został już wykorzystany."}
-Similar: 4
+Result: VULNERABLE
+Series 1: accepted=15, HTTP statuses={'200': 15, '409': 5}, valid=True
 ```
 
-`secure` — 1 odpowiedź sukcesu i 19 konfliktów:
+Example output for the secure variant:
 
 ```text
-[Status Code] 200
-[Body]
-{"code":"GRILL10","discount_percent":10,"uses_left":0,"message":"Kupon został wykorzystany."}
-Similar: 0
-
-[Status Code] 409
-[Body]
-{"detail":"Kupon został już wykorzystany."}
-Similar: 18
+Result: NO_RACE_OBSERVED
+Series 1: accepted=1, HTTP statuses={'409': 19, '200': 1}, valid=True
 ```
 
-| Wariant | HTTP 200 | HTTP 409 | Znaczenie wyniku Race The Web |
-| --- | ---: | ---: | --- |
-| `vulnerable` | 15 | 5 | `200 Similar: 14`, `409 Similar: 4` |
-| `secure` | 1 | 19 | `200 Similar: 0`, `409 Similar: 18` |
+The order of status codes can vary. The `accepted` count and HTTP status counts
+show the result that matters.
 
-Race The Web pokazuje jedną przykładową odpowiedź i liczbę podobnych odpowiedzi.
-Dlatego `Similar: 14` przy `200` oznacza 15 zaakceptowanych żądań (przykład + 14
-podobnych), a `Similar: 18` przy `409` oznacza 19 odrzuconych żądań. To narusza
-limit kuponu w `vulnerable`; w `secure` dokładnie jedno żądanie otrzymuje `200`.
+## Vulnerability location
 
-## Gdzie znajduje się podatność
+### Vulnerable implementation
 
-### Wariant vulnerable
-
-W [`vulnerable/repository.py`](src/bbq_race/vulnerable/repository.py#L20) najpierw
-pobierany i sprawdzany jest kupon, a dopiero potem aktualizowany:
+In [`vulnerable/repository.py`](src/bbq_race/vulnerable/repository.py), the
+coupon is read and checked before it is updated:
 
 ```python
 coupon = await self._session.scalar(select(Coupon).where(Coupon.code == code))
@@ -164,14 +96,14 @@ coupon.uses_left -= 1
 await self._session.commit()
 ```
 
-Równoczesne żądania mogą oba odczytać `uses_left == 1` i przejść warunek, zanim
-którekolwiek zapisze zmianę. Opóźnienie 150 ms tylko uwidacznia wyścig; jego
-źródłem jest rozdzielenie sprawdzenia i aktualizacji.
+Concurrent requests can both read `uses_left == 1` and pass the check before
+either one writes the update. The 150 ms delay makes the race easier to observe;
+the vulnerability comes from separating the check and update.
 
-### Wariant secure
+### Secure implementation
 
-W [`secure/repository.py`](src/bbq_race/secure/repository.py#L18) sprawdzenie
-limitu i zmniejszenie licznika są jednym warunkowym poleceniem SQL:
+In [`secure/repository.py`](src/bbq_race/secure/repository.py), the availability
+check and decrement are one conditional SQL statement:
 
 ```python
 result = await self._session.execute(
@@ -188,10 +120,11 @@ if redeemed is None:
 await self._session.commit()
 ```
 
-PostgreSQL atomowo aktualizuje tylko wiersz, który nadal ma dostępne użycie.
-Z kolejnych równoczesnych żądań żadne nie otrzyma wiersza z `RETURNING`, więc API
-zwróci `409`. Transakcja jest zatwierdzana po uzyskaniu wyniku.
+PostgreSQL atomically updates the row only while a use remains available. The
+other concurrent requests receive no row from `RETURNING`, so the API responds
+with HTTP `409`. The transaction commits after a successful update.
 
-Router wybiera implementację w [`router.py`](src/bbq_race/router.py#L12).
-Detektor resetuje wyłącznie `GRILL10` w [`race_detector.py`](tools/race_detector.py#L44),
-a potem wysyła równoczesne żądania HTTP.
+The router selects the implementation in
+[`router.py`](src/bbq_race/router.py). The detector lives in
+[`scripts/race_detector.py`](../../scripts/race_detector.py), resets only
+`GRILL10` through the API, then sends concurrent HTTP requests.

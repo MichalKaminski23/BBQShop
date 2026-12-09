@@ -15,6 +15,7 @@ Są **nieniszczące** (tylko odczyt / próba logowania). Każdy działa też sam
 | `scan-fileio.ps1` | Arbitrary File Read | `GET /api/storage` (`../secret.txt`) |
 | `scan-cmdi.ps1` | Command Injection | `GET /api/cmdi/ping` (lokalny znacznik `echo`) |
 | `scan-path-traversal.ps1` | Path Traversal | `GET /api/files` (`../schemas.py`) |
+| `race_detector.py` | Race Condition | `POST /api/race/coupons/redeem` |
 
 Kod wyjścia każdego: `1` = wykryto, `0` = czysto, `2` = API nie odpowiada.
 
