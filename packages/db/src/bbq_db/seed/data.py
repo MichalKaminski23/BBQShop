@@ -62,7 +62,6 @@ SECRETS: list[dict[str, Any]] = [
 
 COUPONS: list[dict[str, Any]] = [
     {"code": "GRILL10", "discount_percent": 10, "uses_left": 1},
-    {"code": "LATO2026", "discount_percent": 5, "uses_left": 100},
 ]
 
 ORDERS: list[tuple[str, list[tuple[str, int]]]] = [
