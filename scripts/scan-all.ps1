@@ -5,7 +5,8 @@
 .DESCRIPTION
     Uruchamia po kolei kazdy scan-*.ps1 (oprocz samego siebie). Kazdy zglasza
     swoja podatnosc [WYKRYTO] lub [ok]. Na koncu zbiorcze podsumowanie.
-    Kod wyjscia: 1 = wykryto co najmniej jedna, 0 = czysto, 2 = API nie odpowiada.
+    Dziala tylko z lokalnym API (localhost/loopback).
+    Kod wyjscia: 1 = wykryto co najmniej jedna, 0 = czysto, 2 = blad skanowania/API.
 
     Uwaga: NIE uruchamia check-nosqli.ps1 - to osobne narzedzie regresyjne,
     ktore przelacza warianty w .env i przebudowuje kontener.
@@ -22,6 +23,11 @@ $ErrorActionPreference = 'Stop'
 
 Write-Host "== Skan wszystkich podatnosci :: $BaseUrl ==" -ForegroundColor Cyan
 
+if (-not (Test-LocalBaseUrl -BaseUrl $BaseUrl)) {
+    Write-Host 'Skanowanie jest ograniczone do lokalnego API (localhost/loopback).' -ForegroundColor Red
+    exit 2
+}
+
 if (-not (Test-ApiAlive -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec)) {
     Write-Host "API nie odpowiada pod $BaseUrl - uruchom: docker compose up -d" -ForegroundColor Red
     exit 2
@@ -37,14 +43,24 @@ if (-not $detectors) {
 }
 
 $detected = @()
+$errors = @()
 foreach ($d in $detectors) {
     Write-Host ''
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $d.FullName -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec
-    if ($LASTEXITCODE -eq 1) { $detected += ($d.BaseName -replace '^scan-', '') }
+    if ($LASTEXITCODE -eq 1) {
+        $detected += ($d.BaseName -replace '^scan-', '')
+    }
+    elseif ($LASTEXITCODE -ne 0) {
+        $errors += ($d.BaseName -replace '^scan-', '')
+    }
 }
 
 Write-Host ''
 Write-Host '== Podsumowanie zbiorcze ==' -ForegroundColor Cyan
+if ($errors.Count -gt 0) {
+    Write-Host "Nie udalo sie wykonac skanerow: $($errors -join ', ')" -ForegroundColor Red
+    exit 2
+}
 if ($detected.Count -eq 0) {
     Write-Host 'Nie wykryto zadnych podatnosci (wszystkie moduly secure).' -ForegroundColor Green
     exit 0
