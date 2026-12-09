@@ -1,4 +1,4 @@
-"""Podatna implementacja TOCTOU."""
+"""Vulnerable TOCTOU implementation."""
 
 from bbq_race.vulnerable.repository import VulnerableCouponRepository
 

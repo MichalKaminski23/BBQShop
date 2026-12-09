@@ -1,4 +1,4 @@
-"""Wspólny interfejs operacji na kuponie."""
+"""Shared coupon repository protocol and reset operation."""
 
 from typing import Protocol
 
@@ -6,6 +6,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bbq_db.models import Coupon
+from bbq_race.demo_state import reset_accepted_uses
 from bbq_race.schemas import CouponOut, RedemptionOut
 
 
@@ -23,10 +24,12 @@ async def reset_demo_coupon(session: AsyncSession) -> CouponOut | None:
         return None
 
     await session.commit()
+    reset_accepted_uses()
     return CouponOut(
         code="GRILL10",
         discount_percent=coupon.discount_percent,
         uses_left=coupon.uses_left,
+        accepted_uses=0,
     )
 
 

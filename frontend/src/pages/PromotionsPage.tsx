@@ -9,7 +9,6 @@ type Variant = 'vulnerable' | 'secure' | 'off' | 'unknown'
 export function PromotionsPage() {
   const [code, setCode] = useState('GRILL10')
   const [message, setMessage] = useState('')
-  const [acceptedUses, setAcceptedUses] = useState(0)
   const [simulationMessage, setSimulationMessage] = useState('')
   const [simulationPending, setSimulationPending] = useState(false)
   const queryClient = useQueryClient()
@@ -21,14 +20,15 @@ export function PromotionsPage() {
       if (variant === 'off') return { coupon: null, variant }
       return { coupon: await api.coupon('GRILL10'), variant }
     },
+    refetchInterval: 1000,
     retry: false,
   })
   const variant: Variant = promotion.data?.variant ?? 'unknown'
   const coupon = promotion.data?.coupon
+  const acceptedUses = coupon?.accepted_uses ?? 0
   const redemption = useMutation({
     mutationFn: api.redeemCoupon,
     onSuccess: async (result) => {
-      setAcceptedUses((uses) => uses + 1)
       setMessage(`Kupon wykorzystany! Rabat ${result.discount_percent}%.`)
       await queryClient.invalidateQueries({ queryKey: ['race-coupon'] })
     },
@@ -41,11 +41,9 @@ export function PromotionsPage() {
     onMutate: () => {
       redemption.reset()
       setMessage('')
-      setAcceptedUses(0)
       setSimulationMessage('')
     },
     onSuccess: async () => {
-      setAcceptedUses(0)
       setSimulationMessage('')
       setMessage('Kupon GRILL10 został przywrócony do 1 użycia.')
       await queryClient.invalidateQueries({ queryKey: ['race-coupon'] })
@@ -64,7 +62,6 @@ export function PromotionsPage() {
     redemption.reset()
     setMessage('')
     setSimulationMessage('Uruchamiam 20 równoczesnych żądań…')
-    setAcceptedUses(0)
     setSimulationPending(true)
     try {
       await api.resetCoupon()
@@ -77,7 +74,6 @@ export function PromotionsPage() {
           result.status === 'rejected' &&
           (!(result.reason instanceof ApiError) || result.reason.status !== 409),
       ).length
-      setAcceptedUses(accepted)
       setSimulationMessage(
         unexpected > 0
           ? `Symulacja niepełna: ${accepted} sukcesów, ${unexpected} błędów żądań.`

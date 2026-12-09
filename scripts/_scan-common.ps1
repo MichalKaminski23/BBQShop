@@ -41,6 +41,16 @@ function Test-ApiAlive {
     return (Invoke-Api -BaseUrl $BaseUrl -Method Get -Path '/api/modules' -TimeoutSec $TimeoutSec).Ok
 }
 
+function Test-LocalBaseUrl {
+    param([Parameter(Mandatory)][string]$BaseUrl)
+
+    $uri = $null
+    if (-not [uri]::TryCreate($BaseUrl, [UriKind]::Absolute, [ref]$uri)) {
+        return $false
+    }
+    return ($uri.Scheme -in @('http', 'https') -and $uri.IsLoopback)
+}
+
 function Write-Finding {
     param(
         [Parameter(Mandatory)][string]$Name,

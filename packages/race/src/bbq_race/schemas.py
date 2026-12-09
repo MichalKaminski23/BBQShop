@@ -1,4 +1,4 @@
-"""Schematy API modułu Race."""
+"""Request and response schemas for the Race Conditions API."""
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,10 +13,12 @@ class CouponOut(BaseModel):
     code: str
     discount_percent: int
     uses_left: int
+    accepted_uses: int = 0
 
 
 class RedemptionOut(BaseModel):
     code: str
     discount_percent: int
     uses_left: int
+    accepted_uses: int = 0
     message: str = "Kupon został wykorzystany."

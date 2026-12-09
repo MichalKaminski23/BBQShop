@@ -16,6 +16,9 @@ wolno go uruchamiać wyłącznie na lokalnym API. Każdy skrypt działa samodzie
 | `scan-sqli.ps1`   | SQL Injection   | `GET /api/products/search` (UNION z `admin_secrets`) |
 | `scan-fileio.ps1` | Arbitrary File Read | `GET /api/storage` (`../secret.txt`) |
 | `scan-fdleak.ps1` | FDLEAK | `GET /api/fdleak/{file,socket}` (wzrost `outstanding_count`) |
+| `scan-cmdi.ps1` | Command Injection | `GET /api/cmdi/ping` (lokalny znacznik `echo`) |
+| `scan-path-traversal.ps1` | Path Traversal | `GET /api/files` (`../schemas.py`) |
+| `race_detector.py` | Race Condition | `POST /api/race/coupons/redeem` |
 
 Kod wyjścia każdego: `1` = wykryto, `0` = czysto, `2` = API nie odpowiada lub wynik jest niejednoznaczny.
 

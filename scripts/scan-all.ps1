@@ -5,7 +5,8 @@
 .DESCRIPTION
     Uruchamia po kolei kazdy scan-*.ps1 (oprocz samego siebie). Kazdy zglasza
     swoja podatnosc [WYKRYTO] lub [ok]. Na koncu zbiorcze podsumowanie.
-    Kod wyjscia: 1 = wykryto co najmniej jedna, 0 = czysto, 2 = API nie odpowiada.
+    Dziala tylko z lokalnym API (localhost/loopback).
+    Kod wyjscia: 1 = wykryto co najmniej jedna, 0 = czysto, 2 = blad skanowania/API.
 
     Uwaga: NIE uruchamia check-nosqli.ps1 - to osobne narzedzie regresyjne,
     ktore przelacza warianty w .env i przebudowuje kontener.
@@ -21,6 +22,11 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_scan-common.ps1')
 
 Write-Host "== Skan wszystkich podatnosci :: $BaseUrl ==" -ForegroundColor Cyan
+
+if (-not (Test-LocalBaseUrl -BaseUrl $BaseUrl)) {
+    Write-Host 'Skanowanie jest ograniczone do lokalnego API (localhost/loopback).' -ForegroundColor Red
+    exit 2
+}
 
 if (-not (Test-ApiAlive -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec)) {
     Write-Host "API nie odpowiada pod $BaseUrl - uruchom: docker compose up -d" -ForegroundColor Red

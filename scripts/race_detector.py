@@ -4,15 +4,12 @@
 import argparse
 import asyncio
 import json
-import os
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import httpx
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 
 @dataclass
@@ -26,34 +23,11 @@ class SeriesResult:
     valid: bool
 
 
-def app_dsn() -> str:
-    env_file = Path(".env")
-    file_value: str | None = None
-    if env_file.exists():
-        for line in env_file.read_text().splitlines():
-            key, separator, value = line.partition("=")
-            if separator and key.strip() == "BBQ_POSTGRES_DSN":
-                file_value = value.strip().strip("\"'")
-                break
-    return os.environ.get(
-        "BBQ_POSTGRES_DSN",
-        file_value or "postgresql+asyncpg://bbq:bbq@localhost:5432/bbqshop",
-    )
-
-
-async def reset_coupon(dsn: str) -> None:
-    """Reset only the named demo coupon; fail if it is missing."""
-    engine = create_async_engine(dsn, pool_pre_ping=True)
-    try:
-        async with engine.begin() as connection:
-            result = await connection.execute(
-                text("UPDATE coupons SET uses_left = 1 WHERE code = :code"),
-                {"code": "GRILL10"},
-            )
-            if result.rowcount != 1:
-                raise RuntimeError("Reset GRILL10 expected exactly one row")
-    finally:
-        await engine.dispose()
+async def reset_coupon(client: httpx.AsyncClient, base: str) -> None:
+    """Reset GRILL10 through the app so both DB and UI demo counter are cleared."""
+    response = await client.post(f"{base}/api/race/coupons/reset")
+    if response.status_code != 200:
+        raise RuntimeError(f"coupon reset returned HTTP {response.status_code}")
 
 
 async def run_series(
@@ -111,7 +85,7 @@ async def detect(args: argparse.Namespace) -> dict[str, Any]:
     async with httpx.AsyncClient(base_url=base) as client:
         for number in range(1, args.repeats + 1):
             try:
-                await reset_coupon(args.postgres_dsn)
+                await reset_coupon(client, base)
             except Exception as exc:
                 return {
                     "result": "INCONCLUSIVE",
@@ -144,21 +118,19 @@ def main() -> None:
         "--repeats", type=int, default=5, help="Number of independently reset series"
     )
     parser.add_argument("--timeout", type=float, default=10.0)
-    parser.add_argument("--postgres-dsn", default=None, help="Override app PostgreSQL DSN")
     parser.add_argument("--json", dest="json_path", help="Write full report to this JSON file")
     args = parser.parse_args()
-    args.postgres_dsn = args.postgres_dsn or app_dsn()
     if args.requests < 2 or args.repeats < 1 or args.timeout <= 0:
         parser.error("requests must be >=2, repeats >=1, timeout >0")
     report = asyncio.run(detect(args))
-    print(f"Wynik: {report['result']}")
+    print(f"Result: {report['result']}")
     for result in report["series"]:
         print(
-            f"Seria {result['series']}: accepted={result['accepted']}, "
-            f"HTTP={result['status_counts']}, valid={result['valid']}"
+            f"Series {result['series']}: accepted={result['accepted']}, "
+            f"HTTP statuses={result['status_counts']}, valid={result['valid']}"
         )
     if report.get("reason"):
-        print(f"Powód: {report['reason']}")
+        print(f"Reason: {report['reason']}")
     if args.json_path:
         Path(args.json_path).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     raise SystemExit({"VULNERABLE": 1, "NO_RACE_OBSERVED": 0, "INCONCLUSIVE": 2}[report["result"]])
