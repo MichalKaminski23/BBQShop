@@ -37,17 +37,28 @@ if (-not $detectors) {
 }
 
 $detected = @()
+$failed = @()
 foreach ($d in $detectors) {
     Write-Host ''
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $d.FullName -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec
-    if ($LASTEXITCODE -eq 1) { $detected += ($d.BaseName -replace '^scan-', '') }
+    if ($LASTEXITCODE -eq 1) {
+        $detected += ($d.BaseName -replace '^scan-', '')
+    }
+    elseif ($LASTEXITCODE -ne 0) {
+        $failed += "$($d.BaseName) (kod $LASTEXITCODE)"
+    }
 }
 
 Write-Host ''
 Write-Host '== Podsumowanie zbiorcze ==' -ForegroundColor Cyan
+if ($failed.Count -gt 0) {
+    Write-Host "Nie mozna rozstrzygnac: $($failed -join ', ')" -ForegroundColor Yellow
+}
 if ($detected.Count -eq 0) {
+    if ($failed.Count -gt 0) { exit 2 }
     Write-Host 'Nie wykryto zadnych podatnosci (wszystkie moduly secure).' -ForegroundColor Green
     exit 0
 }
 Write-Host "Wykryto podatnosci: $($detected.Count) ($($detected -join ', '))" -ForegroundColor Red
+if ($failed.Count -gt 0) { exit 2 }
 exit 1
